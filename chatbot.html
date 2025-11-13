@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for a better look */
+        #chat-window::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-window::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        #chat-window::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 3px;
+        }
+        #chat-window::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center h-screen">
+    <div class="w-full max-w-2xl h-full md:h-[90vh] flex flex-col bg-white shadow-2xl rounded-2xl">
+        <!-- Header -->
+        <div class="bg-blue-600 text-white p-4 rounded-t-2xl flex items-center shadow-md">
+            <svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a2 2 0 01-2-2V4a2 2 0 012-2h8a2 2 0 012 2v4z"></path></svg>
+            <h1 class="text-2xl font-bold">Gemini Chatbot</h1>
+        </div>
+
+        <!-- Chat Window -->
+        <div id="chat-window" class="flex-1 p-6 overflow-y-auto bg-gray-50">
+            <!-- Chat messages will be appended here -->
+             <div class="flex items-start gap-3 mb-6">
+                <div class="bg-blue-500 text-white p-3 rounded-lg shadow-sm max-w-xs md:max-w-md">
+                    <p class="text-sm">Hello! I'm your Gemini-powered assistant. How can I help you today?</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="p-4 text-center text-gray-500 hidden">
+            <div class="flex justify-center items-center">
+                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Thinking...</span>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="p-4 bg-white border-t border-gray-200 rounded-b-2xl">
+            <div class="flex items-center">
+                <input type="text" id="user-input" class="flex-1 p-3 border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition" placeholder="Type your message...">
+                <button id="send-button" class="bg-blue-600 text-white px-6 py-3 rounded-r-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition disabled:bg-blue-300">
+                    Send
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM element references
+        const chatWindow = document.getElementById('chat-window');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        
+        // This will store the conversation history
+        let chatHistory = [];
+
+        // --- Function to call Gemini API ---
+        async function getGeminiResponse(prompt) {
+            // Show loading indicator and disable input
+            loadingIndicator.classList.remove('hidden');
+            sendButton.disabled = true;
+            userInput.disabled = true;
+
+            // Add the user's message to the history
+            chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+
+            const payload = {
+                contents: chatHistory,
+                // Safety settings can be adjusted here
+                "safetySettings": [
+                    {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+                    {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
+                    {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
+                    {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"}
+                ]
+            };
+            
+            // The API key is an empty string because it will be provided by the environment.
+            // --- YOUR FIX IS HERE ---
+            // Paste your own API key from Google AI Studio inside the quotes
+            const apiKey = "YOUR_API_KEY_HERE"; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`API request failed with status ${response.status}: ${errorText}`);
+                }
+
+                const result = await response.json();
+                
+                // Extract the text from the response
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    
+                    const botResponse = result.candidates[0].content.parts[0].text;
+                    // Add the bot's response to history
+                    chatHistory.push({ role: "model", parts: [{ text: botResponse }] });
+                    return botResponse;
+                } else {
+                    // Handle cases where the response structure is unexpected
+                    console.error("Unexpected API response structure:", result);
+                    return "I'm sorry, I couldn't process that. The response from the server was unusual.";
+                }
+
+            } catch (error) {
+                console.error('Error calling Gemini API:', error);
+                return `Sorry, something went wrong. Please check the console for details. Error: ${error.message}`;
+            } finally {
+                // Hide loading indicator and re-enable input
+                loadingIndicator.classList.add('hidden');
+                sendButton.disabled = false;
+                userInput.disabled = false;
+                userInput.focus();
+            }
+        }
+
+        // --- Function to add a message to the chat window ---
+        function addMessage(sender, message) {
+            const messageElement = document.createElement('div');
+            let formattedMessage = message.replace(/\n/g, '<br>'); // Keep line breaks
+            
+            if (sender === 'user') {
+                messageElement.className = 'flex justify-end mb-6';
+                messageElement.innerHTML = `
+                    <div class="bg-gray-200 text-gray-800 p-3 rounded-lg shadow-sm max-w-xs md:max-w-md">
+                        <p class="text-sm">${formattedMessage}</p>
+                    </div>
+                `;
+            } else { // bot
+                messageElement.className = 'flex items-start gap-3 mb-6';
+                messageElement.innerHTML = `
+                     <div class="bg-blue-600 text-white p-3 rounded-lg shadow-sm max-w-xs md:max-w-md">
+                        <p class="text-sm">${formattedMessage}</p>
+                    </div>
+                `;
+            }
+            chatWindow.appendChild(messageElement);
+            // Scroll to the bottom of the chat window
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        // --- Event handler for sending a message ---
+        async function handleSendMessage() {
+            const prompt = userInput.value.trim();
+            if (prompt) {
+                addMessage('user', prompt);
+                userInput.value = '';
+                const botResponse = await getGeminiResponse(prompt);
+                addMessage('bot', botResponse);
+            }
+        }
+
+        // --- Event Listeners ---
+        sendButton.addEventListener('click', handleSendMessage);
+        userInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                handleSendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
